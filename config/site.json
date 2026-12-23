@@ -1,0 +1,24 @@
+{
+  "name": "Dots and Boxes",
+  "domain": "dots.hostedinthebarn.com",
+  "boardDots": 8,
+  "cleanupHours": 24,
+  "storageKey": "dots.game.v1",
+  "footer": {
+    "text": "Built by Hosted in the Barn",
+    "url": "https://hostedinthebarn.com"
+  },
+  "players": [
+    { "id": 1, "label": "Player 1", "initial": "1", "colour": "#1f3d8c" },
+    { "id": 2, "label": "Player 2", "initial": "2", "colour": "#c4421a" }
+  ],
+  "theme": {
+    "paper": "#faf7ee",
+    "grid": "#d9d4c4",
+    "ink": "#1c1c1c",
+    "dot": "#2b2b2b",
+    "line": "#2b2b2b",
+    "muted": "#55524a",
+    "focus": "#0b6bcb"
+  }
+}

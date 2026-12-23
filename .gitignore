@@ -1,0 +1,13 @@
+node_modules/
+coverage/
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+*.log
+.DS_Store
+# Written by scripts/build.mjs
+public/
+test-results/
+playwright-report/

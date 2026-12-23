@@ -1,2 +1,33 @@
 # dots
-Dots and Boxes: a free demo game by Hosted in the Barn
+
+Dots and Boxes: a free demo game by Hosted in the Barn. 8 by 8 dots (49 boxes, so no ties). The same Worker will serve three ways to play: on one phone, against the computer, and online by shared link.
+
+**Built so far (step 3a):** the rules module and same-phone play. The computer player and online play follow as separate PRs.
+
+## Run it
+
+    npm ci
+    npm run dev        # builds public/ and serves it with wrangler dev
+    npm test           # lint, unit tests with 100% coverage, Playwright (one worker)
+
+`npm run build` writes `public/`, the only folder that is deployed. `npm run check-publish` is the deploy gate (file-type allowlist and a secret scan). `npm run deploy` builds, runs the gate and then `wrangler deploy`. The first deploy is done by hand by the owner; CI deploys after that.
+
+## Layout
+
+- `config/site.json`: every site value (domain, board size, footer text and link, cleanup hours, player names and colours, theme). `config/copy.json`: the words on the page.
+- `src/shared/rules.ts`: the pure rules (board, legal moves, box completion, extra turn, game end, chain counting). No DOM, no I/O. The bot and the online game room will import it too.
+- `src/client/`: the page (SVG board, taps, keyboard play, saved game).
+- `scripts/build.mjs`: builds `public/` from `src/` and `config/`.
+- `test/site-config.test.ts`: fails if a site value appears as a literal outside the config.
+
+## Playing
+
+Tap anywhere along the gap between two dots to draw that line. Close the fourth side of a box to claim it and move again. Most boxes wins; the loser starts the next game.
+
+With a keyboard: Tab to the board, arrow keys move between lines, `o` switches between across and down lines, Enter or Space draws.
+
+No accounts, no ads, and nothing leaves your phone in this mode: the game is saved in your browser only.
+
+## Licence
+
+MIT. See `LICENSE`.
