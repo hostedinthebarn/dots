@@ -46,7 +46,7 @@ main { display: flex; flex-direction: column; gap: 0.75rem; flex: 1; }
 .line.p1 { stroke: var(--p1); }
 .line.p2 { stroke: var(--p2); }
 .line.last { stroke-width: 8; }
-.board:focus .line.cursor { stroke: var(--focus); stroke-width: 8; stroke-dasharray: none; }
+.board:focus-visible .line.cursor { stroke: var(--focus); stroke-width: 8; stroke-dasharray: none; }
 .dot { fill: var(--dot); }
 .box rect { opacity: 0.22; }
 .box.p1 rect { fill: var(--p1); }

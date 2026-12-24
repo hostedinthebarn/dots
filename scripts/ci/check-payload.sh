@@ -6,7 +6,7 @@ set -euo pipefail
 dir=${1:?usage: check-payload.sh <payload-dir>}
 [ -d "$dir" ] || { echo "no such directory: $dir (did the build run?)" >&2; exit 2; }
 # This repo's list, identical to scripts/check-publish.mjs ALLOWED (the workflow sets the same value).
-ALLOWED_EXT=${ALLOWED_EXT:-'html|css|js|map|svg|png|webmanifest|xml|txt'}
+ALLOWED_EXT=${ALLOWED_EXT:-'html|css|js|svg|png|webmanifest|xml|txt'}
 ALLOWED_NAMES=${ALLOWED_NAMES:-'_headers|_redirects'}
 DENY='(^|/)(CLAUDE\.md|memory)(/|$)|\.(md|py|sh|env|pem|key|csr|rtf)$'
 # List first, so a traversal error fails the check instead of vanishing inside a process substitution.
