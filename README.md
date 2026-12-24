@@ -31,3 +31,10 @@ No accounts, no ads, and nothing leaves your phone in this mode: the game is sav
 ## Licence
 
 MIT. See `LICENSE`.
+
+## How strong the computer is (measured 2026-12-24)
+
+Seeded games, seats alternate, ties count for neither side. Wins are for the first-named level.
+- 5 dots, 40 games each: medium v easy 38-0 (2 ties); hard v medium 27-9 (4 ties); hard v easy 38-1 (1 tie).
+- 8 dots (the real board): medium v easy 16-0 (16 games); hard v medium 15-9 (24 games).
+- Hard's longest move on the full board, real clock, 706 moves in 12 games: 527 ms, mean 7 ms, against a 500 ms search limit (config `bot.timeLimitMs`). Measured on a server CPU, so a phone may be slower; the limit is a clock check, so the overrun is one search step.

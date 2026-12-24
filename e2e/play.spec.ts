@@ -108,7 +108,7 @@ test("a tapped line keeps its player's colour, not the keyboard cursor's", async
 });
 
 test("the deploy has no source files reachable", async ({ page }) => {
-  for (const path of ["/package.json", "/wrangler.jsonc", "/src/shared/rules.ts", "/config/site.json", "/.git/config"]) {
+  for (const path of ["/package.json", "/wrangler.jsonc", "/src/shared/rules.ts", "/config/site.json", "/.git/config", "/app.js.map"]) {
     const res = await page.request.get(path);
     expect(res.status(), path).toBe(404);
   }
