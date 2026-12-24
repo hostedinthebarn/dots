@@ -22,5 +22,14 @@
   "winner": "{player} wins, {won} to {lost}",
   "tie": "A tie, {won} each",
   "confirmNew": "Start a new game? The current one will be lost.",
-  "noScript": "This game needs JavaScript."
+  "noScript": "This game needs JavaScript.",
+  "chooseMode": "How do you want to play?",
+  "modeComputer": "Play the computer",
+  "startComputer": "Play the computer, {level}",
+  "levelHint": "Pick how hard the computer plays.",
+  "youName": "You",
+  "computerName": "Computer",
+  "computerThinking": "The computer is thinking.",
+  "changeGame": "Change game",
+  "confirmChange": "Go back to the start? The current game will be lost."
 }

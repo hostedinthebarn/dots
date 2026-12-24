@@ -9,8 +9,18 @@
     "url": "https://hostedinthebarn.com"
   },
   "players": [
-    { "id": 1, "label": "Player 1", "initial": "1", "colour": "#1f3d8c" },
-    { "id": 2, "label": "Player 2", "initial": "2", "colour": "#c4421a" }
+    {
+      "id": 1,
+      "label": "Player 1",
+      "initial": "1",
+      "colour": "#1f3d8c"
+    },
+    {
+      "id": 2,
+      "label": "Player 2",
+      "initial": "2",
+      "colour": "#c4421a"
+    }
   ],
   "theme": {
     "paper": "#faf7ee",
@@ -20,5 +30,28 @@
     "line": "#2b2b2b",
     "muted": "#55524a",
     "focus": "#0b6bcb"
+  },
+  "computerStorageKey": "dots.computer.v1",
+  "bot": {
+    "humanId": 1,
+    "computerId": 2,
+    "thinkDelayMs": 600,
+    "timeLimitMs": 500,
+    "searchSafeLines": 10,
+    "defaultLevel": "medium",
+    "levels": [
+      {
+        "id": "easy",
+        "label": "Easy"
+      },
+      {
+        "id": "medium",
+        "label": "Medium"
+      },
+      {
+        "id": "hard",
+        "label": "Hard"
+      }
+    ]
   }
 }

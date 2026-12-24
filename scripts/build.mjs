@@ -43,7 +43,7 @@ export async function buildSite() {
   fs.mkdirSync(out, { recursive: true });
   await build({
     entryPoints: [path.join(root, "src/client/main.ts")],
-    bundle: true, minify: true, format: "esm", target: "es2022", sourcemap: true,
+    bundle: true, minify: true, format: "esm", target: "es2022", sourcemap: false,
     outfile: path.join(out, "app.js"), logLevel: "warning",
   });
   const html = fill(fs.readFileSync(path.join(root, "src/client/index.html"), "utf8"), {

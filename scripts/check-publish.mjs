@@ -10,7 +10,7 @@ import path from "node:path";
 
 const pub = path.join(import.meta.dirname, "..", "public");
 
-export const ALLOWED = new Set([".html", ".css", ".js", ".map", ".svg", ".png", ".webmanifest", ".xml", ".txt"]);
+export const ALLOWED = new Set([".html", ".css", ".js", ".svg", ".png", ".webmanifest", ".xml", ".txt"]);
 
 export const SECRET_PATTERNS = [
   /client_secret/i,

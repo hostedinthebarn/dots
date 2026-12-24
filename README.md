@@ -2,7 +2,7 @@
 
 Dots and Boxes: a free demo game by Hosted in the Barn. 8 by 8 dots (49 boxes, so no ties). The same Worker will serve three ways to play: on one phone, against the computer, and online by shared link.
 
-**Built so far (step 3a):** the rules module and same-phone play. The computer player and online play follow as separate PRs.
+**Built so far (steps 3a and 3b):** the rules module, same-phone play, and play against the computer (easy, medium, hard; `src/shared/bot.ts`, levels and limits in `config/site.json`). Online play follows as a separate PR.
 
 ## Run it
 
