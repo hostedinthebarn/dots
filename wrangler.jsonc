@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dots",
+  // Static assets only for now. Online play (a later PR) adds `main` and a Durable Object; nothing else changes here.
+  "assets": {
+    "directory": "public"
+  },
+  "compatibility_date": "2026-10-01",
+  // One public origin: the custom domain, with workers.dev off. Keep it equal to `domain` in config/site.json
+  // (test/site-config.test.ts checks). DNS for it is Gary's change.
+  "routes": [{ "pattern": "dots.hostedinthebarn.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
