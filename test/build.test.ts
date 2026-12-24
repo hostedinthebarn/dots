@@ -44,6 +44,18 @@ describe("the build", () => {
     expect(out).toMatch(/public\/ ok/);
   });
 
+  it("publishes no source map, and the gate refuses one", () => {
+    expect(fs.readdirSync(pub).filter((f) => f.endsWith(".map"))).toEqual([]);
+    expect(fs.readFileSync(path.join(pub, "app.js"), "utf8")).not.toContain("sourceMappingURL");
+    const map = path.join(pub, "app.js.map");
+    fs.writeFileSync(map, "{}");
+    try {
+      expect(() => execFileSync("node", [path.join(import.meta.dirname, "..", "scripts", "check-publish.mjs")], { encoding: "utf8", stdio: "pipe" })).toThrow();
+    } finally {
+      fs.rmSync(map);
+    }
+  });
+
   it("the deploy gate rejects a stray file type", () => {
     const stray = path.join(pub, "notes.md");
     fs.writeFileSync(stray, "hello");

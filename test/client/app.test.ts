@@ -14,7 +14,10 @@ let app: App;
 
 function memory(): Storage {
   const data = new Map<string, string>();
-  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) } as Storage;
+  return {
+    getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
+  } as Storage;
 }
 const q = (id: string) => root.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 const start = (): App => startApp(root, storage, SIZE, (m) => { asked.push(m); return answer; });
@@ -29,6 +32,7 @@ beforeEach(() => {
   asked = [];
   answer = true;
   app = start();
+  q("mode-phone").click();
 });
 
 describe("the same-phone game", () => {
@@ -83,6 +87,7 @@ describe("the same-phone game", () => {
 
   it("names the winner, and the loser starts the rematch", () => {
     const one = startApp(root, memory(), 2); // a single box: player 2 closes it
+    q("mode-phone").click();
     for (const l of [0, 1, 2, 3]) one.drawLine(l);
     expect(q("result").textContent).toBe(say("winner", { player: PLAYERS[1]!.label, won: 1, lost: 0 }));
     expect(q("announce").textContent).toContain(say("gameOver", { player: PLAYERS[1]!.label, won: 1, lost: 0 }));
@@ -123,7 +128,17 @@ describe("the same-phone game", () => {
 
   it("starts fresh when the saved game is damaged", () => {
     storage.setItem(SITE.storageKey, "{broken");
-    expect(start().state().moves).toEqual([]);
+    const fresh = start();
+    expect(fresh.mode()).toBe("menu");
+    expect(fresh.state().moves).toEqual([]);
+  });
+
+  it("still loads a game saved before the computer player existed", () => {
+    storage.setItem(SITE.storageKey, JSON.stringify({ first: 1, moves: [0, 1, 2] }));
+    const old = start();
+    expect(old.mode()).toBe("phone");
+    expect(old.state().moves).toEqual([0, 1, 2]);
+    expect(q("menu").hidden).toBe(true);
   });
 });
 
@@ -131,10 +146,9 @@ describe("keyboard play", () => {
   const key = (name: string) => q("board").dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
 
   it("moves the cursor with arrows, says where it is, and draws with Enter", () => {
-    const cursorBefore = root.querySelector(".line.cursor")!.getAttribute("data-line");
+    expect(root.querySelector(".line.cursor")).toBeNull(); // no cursor until a key is used
     key("ArrowLeft");
     const cursorAfter = root.querySelector(".line.cursor")!.getAttribute("data-line");
-    expect(cursorAfter).not.toBe(cursorBefore);
     expect(q("announce").textContent).toBe(lineName(SIZE, Number(cursorAfter)));
     key("Enter");
     expect(app.state().moves).toEqual([Number(cursorAfter)]);
@@ -173,6 +187,16 @@ describe("taps", () => {
     expect(app.state().moves).toEqual([line]);
   });
 
+  it("keeps the player's colour on a tapped line: no keyboard cursor shows after a tap", () => {
+    const line = lineIndex(SIZE, "h", 1, 1);
+    const s = segment(SIZE, line);
+    tap(s.x1 + GAP / 2, s.y1);
+    const el = root.querySelector(`.line[data-line="${line}"]`)!;
+    expect(el.classList.contains("p1")).toBe(true);
+    expect(el.classList.contains("cursor")).toBe(false);
+    expect(root.querySelector(".line.cursor")).toBeNull();
+  });
+
   it("does nothing for a tap in the middle of a box or when the board has no size", () => {
     tap(MARGIN + GAP / 2, MARGIN + GAP / 2);
     expect(app.state().moves).toEqual([]);
@@ -191,6 +215,7 @@ describe("helpers", () => {
     const real = window.confirm;
     window.confirm = () => { calls++; return true; };
     const fresh = startApp(root, memory(), SIZE);
+    q("mode-phone").click();
     fresh.drawLine(0);
     q("new-game").click();
     window.confirm = real;

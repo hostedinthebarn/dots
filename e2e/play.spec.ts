@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { GAP, segment, viewSize } from "../src/client/geometry";
-import { BOARD_DOTS, COPY, PLAYERS, SITE, say } from "./site";
+import { BOARD_DOTS, BOT, COPY, PLAYERS, SITE, say } from "./site";
 import { boxLines, lineCount } from "../src/shared/rules";
 
 const board = (page: Page) => page.getByTestId("board");
@@ -18,6 +18,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await page.getByTestId("mode-phone").click();
 });
 
 test("shows the game and the footer link from config", async ({ page }) => {
@@ -60,6 +61,7 @@ test("the game survives a reload", async ({ page }) => {
   await tapLine(page, 0);
   await tapLine(page, 1);
   await page.reload();
+  await expect(page.getByTestId("menu")).toBeHidden();
   await expect(page.locator(".line.p1, .line.p2")).toHaveCount(2);
   await expect(page.getByTestId("status")).toHaveText(say("turn", { player: PLAYERS[0]!.label }));
 });
@@ -95,9 +97,64 @@ test("no accessibility violations, at the start and mid-game", async ({ page }) 
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+test("a tapped line keeps its player's colour, not the keyboard cursor's", async ({ page }) => {
+  await tapLine(page, 0);
+  await expect(page.locator('.line[data-line="0"]')).toHaveClass(/\bp1\b/);
+  await expect(page.locator(".line.cursor")).toHaveCount(0);
+  const stroke = await page.locator('.line[data-line="0"]').evaluate((el) => getComputedStyle(el).stroke);
+  const p1 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--p1").trim());
+  const probe = await page.evaluate((c) => { const d = document.createElement("div"); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; }, p1);
+  expect(stroke).toBe(probe);
+});
+
 test("the deploy has no source files reachable", async ({ page }) => {
   for (const path of ["/package.json", "/wrangler.jsonc", "/src/shared/rules.ts", "/config/site.json", "/.git/config", "/app.js.map"]) {
     const res = await page.request.get(path);
     expect(res.status(), path).toBe(404);
   }
+});
+
+test.describe("against the computer", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+  });
+
+  test("the start screen offers every level and the two-player game", async ({ page }) => {
+    await expect(page.getByTestId("menu")).toBeVisible();
+    for (const level of BOT.levels) await expect(page.getByTestId(`level-${level.id}`)).toHaveText(level.label);
+    await expect(page.getByTestId("mode-phone")).toBeVisible();
+  });
+
+  test("the computer answers a tap, announces its move, and the game survives a reload", async ({ page }) => {
+    await page.getByTestId("level-hard").click();
+    await tapLine(page, 0);
+    await expect(page.getByTestId("status")).toHaveText(say("computerThinking"));
+    await expect(page.locator(".line.p2")).toHaveCount(1, { timeout: 10_000 });
+    await expect(page.getByTestId("announce")).toContainText(COPY.computerName!);
+    await expect(page.getByTestId("status")).toHaveText(say("turn", { player: COPY.youName! }));
+    await page.reload();
+    await expect(page.getByTestId("menu")).toBeHidden();
+    await expect(page.locator(".line.p1")).toHaveCount(1);
+    await expect(page.locator(".line.p2")).toHaveCount(1);
+  });
+
+  test("taps are ignored while the computer thinks, and it can be left", async ({ page }) => {
+    await page.getByTestId("level-easy").click();
+    await tapLine(page, 0);
+    await tapLine(page, 1);
+    await expect(page.locator(".line.p1")).toHaveCount(1);
+    await expect(page.locator(".line.p2")).toHaveCount(1, { timeout: 10_000 });
+    page.once("dialog", (d) => d.accept());
+    await page.getByTestId("change-game").click();
+    await expect(page.getByTestId("menu")).toBeVisible();
+  });
+
+  test("no accessibility violations on the start screen and mid-game", async ({ page }) => {
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByTestId("level-medium").click();
+    await tapLine(page, 0);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  });
 });
