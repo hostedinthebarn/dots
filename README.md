@@ -2,7 +2,7 @@
 
 Dots and Boxes: a free demo game by Hosted in the Barn. 8 by 8 dots (49 boxes, so no ties). The same Worker will serve three ways to play: on one phone, against the computer, and online by shared link.
 
-**Built so far (step 3a):** the rules module and same-phone play. The computer player and online play follow as separate PRs.
+**Built so far (steps 3a and 3b):** the rules module, same-phone play, and play against the computer (easy, medium, hard; `src/shared/bot.ts`, levels and limits in `config/site.json`). Online play follows as a separate PR.
 
 ## Run it
 
@@ -31,3 +31,10 @@ No accounts, no ads, and nothing leaves your phone in this mode: the game is sav
 ## Licence
 
 MIT. See `LICENSE`.
+
+## How strong the computer is (measured 2026-12-24)
+
+Seeded games, seats alternate, ties count for neither side. Wins are for the first-named level.
+- 5 dots, 40 games each: medium v easy 38-0 (2 ties); hard v medium 27-9 (4 ties); hard v easy 38-1 (1 tie).
+- 8 dots (the real board): medium v easy 16-0 (16 games); hard v medium 15-9 (24 games).
+- Hard's longest move on the full board, real clock, 706 moves in 12 games: 527 ms, mean 7 ms, against a 500 ms search limit (config `bot.timeLimitMs`). Measured on a server CPU, so a phone may be slower; the limit is a clock check, so the overrun is one search step.

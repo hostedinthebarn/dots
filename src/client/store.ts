@@ -33,3 +33,38 @@ export function loadGame(storage: Pick<Storage, "getItem">, key: string, size: n
     return null;
   }
 }
+
+export interface SavedComputerGame extends SavedGame {
+  level: string;
+}
+
+export function saveComputerGame(storage: Pick<Storage, "setItem">, key: string, state: GameState, level: string): void {
+  try {
+    storage.setItem(key, JSON.stringify({ first: state.first, moves: state.moves, level }));
+  } catch {
+    // As above: the game still works without the save.
+  }
+}
+
+/** A saved game against the computer, or null if there is none, it is damaged, or its level is no longer offered. */
+export function loadComputerGame(
+  storage: Pick<Storage, "getItem">, key: string, size: number, levels: readonly string[],
+): { state: GameState; level: string } | null {
+  const state = loadGame(storage, key, size);
+  if (state === null) return null;
+  try {
+    const level = (JSON.parse(storage.getItem(key)!) as Partial<SavedComputerGame>).level;
+    return typeof level === "string" && levels.includes(level) ? { state, level } : null;
+  } catch {
+    /* v8 ignore next: loadGame already parsed the same text */
+    return null;
+  }
+}
+
+export function clearGame(storage: Pick<Storage, "removeItem">, key: string): void {
+  try {
+    storage.removeItem(key);
+  } catch {
+    // Nothing to do: a blocked store has nothing to clear.
+  }
+}
