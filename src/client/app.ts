@@ -4,10 +4,13 @@ import { chooseMove, type LevelId } from "../shared/bot";
 import { BOT, PLAYERS, SITE, say } from "../shared/config";
 import type { Random } from "../shared/random";
 import {
-  describeLine, isLegal, isOver, newGame, nextFirst, play, winner, type GameState,
+  describeLine, isLegal, isOver, newGame, nextFirst, play, replay, winner, type GameState,
 } from "../shared/rules";
 import { boxOrigin, DOT_RADIUS, GAP, MARGIN, moveCursor, nearestLine, segment, startCursor, viewSize, type Key } from "./geometry";
+import { openOnline, type OnlineHandlers, type OnlineLink, type SocketLike } from "./online";
 import { clearGame, loadComputerGame, loadGame, saveComputerGame, saveGame } from "./store";
+import { CLOSE_EXPIRED, CLOSE_TAKEN_OVER } from "../server/room";
+import * as QRCode from "qrcode";
 
 const SVG = "http://www.w3.org/2000/svg";
 const CURSOR_KEYS = new Set<string>(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "o"]);
@@ -46,20 +49,52 @@ export function lineName(size: number, line: number): string {
   return say(orientation === "h" ? "lineH" : "lineV", { row: row + 1, col: col + 1 });
 }
 
-/** Things the page gets from the browser, so tests can swap them: the random source, the clock and the timer. */
+/** The online game's links to the outside: the socket, new ids, the page's address and the QR code. */
+export interface OnlineEnv {
+  open(gameId: string, token: string | null, handlers: OnlineHandlers): OnlineLink;
+  newGameId(): string;
+  /** The game this page was opened for, from its address, or null. */
+  gameIdFromPage(): string | null;
+  setGameIdInPage(gameId: string | null): void;
+  shareUrl(gameId: string): string;
+  qrSvg(url: string): Promise<string>;
+}
+
+/** Things the page gets from the browser, so tests can swap them: the random source, the clock, the timer and online play. */
 export interface Env {
   random: Random;
   now: () => number;
   /** Run `fn` after `ms`; returns a function that cancels it. */
   later: (fn: () => void, ms: number) => () => void;
+  online: OnlineEnv;
 }
 
-const browserEnv = (): Env => ({
+const hexId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(SITE.online.idHexLength / 2)), (b) => b.toString(16).padStart(2, "0")).join("");
+const idPattern = (): RegExp => new RegExp(`^[0-9a-f]{${SITE.online.idHexLength}}$`);
+
+export const browserEnv = (): Env => ({
   random: Math.random,
   now: performance.now.bind(performance),
   later: (fn, ms) => {
     const id = setTimeout(fn, ms);
     return () => clearTimeout(id);
+  },
+  online: {
+    open: (gameId, token, handlers) => {
+      const url = new URL(`${SITE.online.path}${gameId}`, location.href);
+      url.protocol = url.protocol.replace(/^http/, "ws");
+      return openOnline(url.toString(), token, handlers, (u) => new WebSocket(u) as SocketLike);
+    },
+    newGameId: hexId,
+    gameIdFromPage: () => {
+      const id = new URLSearchParams(location.search).get("game");
+      return id !== null && idPattern().test(id) ? id : null;
+    },
+    setGameIdInPage: (gameId) => {
+      history.replaceState(null, "", gameId === null ? location.pathname : `?game=${gameId}`);
+    },
+    shareUrl: (gameId) => `${location.origin}/?game=${gameId}`,
+    qrSvg: (url) => QRCode.toString(url, { type: "svg", margin: 1 }),
   },
 });
 
@@ -68,7 +103,9 @@ export interface App {
   drawLine(line: number): void;
   state(): GameState;
   /** "menu" while the start screen shows, otherwise the kind of game on the board. */
-  mode(): "menu" | "phone" | "computer";
+  mode(): "menu" | "phone" | "computer" | "online";
+  /** Which seat this page holds in an online game: 1 or 2, or 0 for a spectator or no online game. */
+  seat(): number;
 }
 
 export function startApp(
@@ -76,7 +113,10 @@ export function startApp(
   confirmFn: (message: string) => boolean = (m) => window.confirm(m), env: Env = browserEnv(),
 ): App {
   const levelIds = BOT.levels.map((l) => l.id);
-  let mode: "menu" | "phone" | "computer" = "menu";
+  let mode: "menu" | "phone" | "computer" | "online" = "menu";
+  // An online game: the server holds the moves, this page shows what it is sent and passes on the lines drawn.
+  let online: { id: string; link: OnlineLink | null; seat: number; present: Record<number, boolean> } | null = null;
+  let closedNotice = say("onlineLost");
   let level: LevelId = BOT.defaultLevel;
   let state = newGame(size);
   // Resume what was saved: a game on this phone first (as before there was a computer), else one against it.
@@ -107,7 +147,9 @@ export function startApp(
   }
   const phoneBtn = html("button", { type: "button", class: "button primary", "data-testid": "mode-phone" }, say("modeSamePhone"));
   phoneBtn.addEventListener("click", () => begin("phone", level));
-  menu.append(levelBox, phoneBtn);
+  const onlineBtn = html("button", { type: "button", class: "button", "data-testid": "mode-online" }, say("modeOnline"));
+  onlineBtn.addEventListener("click", () => beginOnline());
+  menu.append(levelBox, phoneBtn, onlineBtn);
   const game = html("div", { class: "game", "data-testid": "game" });
   const status = html("p", { class: "status", "data-testid": "status" });
   const scores = html("div", { class: "scores", role: "group" });
@@ -123,7 +165,12 @@ export function startApp(
   const againBtn = html("button", { type: "button", class: "button primary", "data-testid": "play-again" }, say("playAgain"));
   const live = html("p", { class: "visually-hidden", role: "status", "aria-live": "polite", "data-testid": "announce" });
   actions.append(newBtn, againBtn, menuBtn);
-  game.append(scores, status, board, result, note, actions);
+  const share = html("div", { class: "share", "data-testid": "share" });
+  const shareLink = html("a", { class: "share-link", "data-testid": "share-link" });
+  const qr = html("div", { class: "qr", "data-testid": "qr", role: "img", "aria-label": say("qrLabel") });
+  share.append(html("p", { class: "note" }, say("shareHint", { hours: SITE.cleanupHours })), shareLink, qr);
+  share.hidden = true;
+  game.append(scores, status, board, result, note, share, actions);
   root.append(menu, game, live);
 
   const announce = (text: string): void => {
@@ -178,6 +225,10 @@ export function startApp(
   }
 
   function renderStatus(): void {
+    if (mode === "online") {
+      renderOnlineStatus();
+      return;
+    }
     const over = isOver(state);
     if (over) {
       status.textContent = "";
@@ -257,6 +308,15 @@ export function startApp(
 
   /** A person's tap or key press. Ignored while the computer is to move. */
   function drawLine(line: number): void {
+    if (mode === "online") {
+      const why = blockedReason();
+      if (why !== null) {
+        announce(why);
+        return;
+      }
+      online?.link?.move(line);
+      return;
+    }
     if (mode === "menu" || computersTurn()) return;
     commit(line);
   }
@@ -276,7 +336,134 @@ export function startApp(
     labelFor = mode === "computer" ? computerLabel : phoneLabel;
     menu.hidden = mode !== "menu";
     game.hidden = mode === "menu";
+    newBtn.hidden = mode === "online";
     if (mode !== "menu") render();
+  }
+
+  // ---- Online play. The server decides what is legal; this page shows what it is sent.
+
+  const seatKey = (gameId: string): string => `${SITE.storageKey}.seat.${gameId}`;
+  const opponentOf = (seat: number): number => (seat === 1 ? 2 : 1);
+  const presentOf = (seat: number): boolean => online !== null && online.present[opponentOf(seat)] === true;
+
+  /** Why this page may not draw right now, or null when it may. */
+  function blockedReason(): string | null {
+    if (online === null || online.link === null) return say("onlineLost");
+    if (online.seat === 0) return say("watching");
+    if (isOver(state)) return say("onlineOver");
+    if (!presentOf(online.seat)) return say("waitingPlayer");
+    if (state.turn !== online.seat) return say("notYourTurn");
+    return null;
+  }
+
+  function showShare(gameId: string): void {
+    const url = env.online.shareUrl(gameId);
+    if (shareLink.getAttribute("href") === url) return;
+    shareLink.setAttribute("href", url);
+    shareLink.textContent = url;
+    void env.online.qrSvg(url).then((svg) => {
+      qr.innerHTML = svg;
+    });
+  }
+
+  /** Only called while an online game is on the board, so `online` is set. */
+  function renderOnlineStatus(): void {
+    const current = online!;
+    const seat = current.seat;
+    share.hidden = true;
+    againBtn.hidden = true;
+    result.textContent = "";
+    result.className = "result";
+    note.textContent = "";
+    if (isOver(state)) {
+      status.textContent = "";
+      result.textContent = resultText(state, false);
+      result.className = `result p${winner(state)}`;
+      return;
+    }
+    if (current.link === null) {
+      status.textContent = closedNotice;
+      status.className = "status";
+      return;
+    }
+    if (seat === 0) {
+      status.textContent = say("watching");
+      status.className = "status";
+      return;
+    }
+    note.textContent = say("youAre", { player: playerLabel(seat) });
+    if (!presentOf(seat)) {
+      status.textContent = say("waitingPlayer");
+      status.className = "status";
+      share.hidden = false;
+      showShare(current.id);
+      return;
+    }
+    status.textContent = say("turn", { player: playerLabel(state.turn) });
+    status.className = `status p${state.turn}`;
+  }
+
+  function onlineHandlers(gameId: string): OnlineHandlers {
+    const mine = (): boolean => online !== null && online.id === gameId;
+    return {
+      seat(seat, token) {
+        storage.setItem(seatKey(gameId), token);
+        if (mine()) online!.seat = seat;
+      },
+      state(msg) {
+        if (!mine()) return;
+        const next = replay(msg.size, msg.first, msg.moves);
+        if (next === null) {
+          announce(say("onlineRefused"));
+          return;
+        }
+        state = next;
+        online!.seat = msg.seat;
+        online!.present = msg.present;
+        lastClaim = false;
+        render();
+        announce(status.textContent || result.textContent);
+      },
+      refused(reason) {
+        announce(say(reason === "not-your-turn" ? "notYourTurn" : reason === "over" ? "onlineOver" : "onlineRefused"));
+      },
+      closed(code) {
+        if (!mine()) return;
+        online!.link = null;
+        const key = code === CLOSE_EXPIRED ? "onlineExpired" : code === CLOSE_TAKEN_OVER ? "onlineTakenOver" : "onlineLost";
+        closedNotice = say(key);
+        render();
+        announce(closedNotice);
+      },
+    };
+  }
+
+  function joinOnline(gameId: string): void {
+    cancelThinking?.();
+    cancelThinking = null;
+    mode = "online";
+    state = newGame(size);
+    closedNotice = say("onlineLost");
+    online = { id: gameId, link: null, seat: 0, present: {} };
+    online.link = env.online.open(gameId, storage.getItem(seatKey(gameId)), onlineHandlers(gameId));
+    show();
+    announce(say("waitingPlayer"));
+  }
+
+  /** Start a game for someone else: a new id goes in the address bar, and the page waits for the second player. */
+  function beginOnline(): void {
+    const gameId = env.online.newGameId();
+    env.online.setGameIdInPage(gameId);
+    joinOnline(gameId);
+  }
+
+  function leaveOnline(): void {
+    online?.link?.close();
+    online = null;
+    env.online.setGameIdInPage(null);
+    mode = "menu";
+    show();
+    announce(say("chooseMode"));
   }
 
   /** Start a fresh game from the menu. Only one kind of game is saved at a time. */
@@ -330,11 +517,15 @@ export function startApp(
   });
   againBtn.addEventListener("click", () => restart(nextFirst(state)));
   menuBtn.addEventListener("click", () => {
+    if (mode === "online") return leaveOnline();
     if (state.moves.length > 0 && !isOver(state) && !confirmFn(say("confirmChange"))) return;
     backToMenu();
   });
 
   show();
   think();
-  return { drawLine, state: () => state, mode: () => mode };
+  // A game in the address bar takes the page to that game, whatever was saved on this phone.
+  const pageGame = env.online.gameIdFromPage();
+  if (pageGame !== null) joinOnline(pageGame);
+  return { drawLine, state: () => state, mode: () => mode, seat: () => online?.seat ?? 0 };
 }

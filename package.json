@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "npm run build && wrangler dev",
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
     "lint": "npm run typecheck && eslint . --max-warnings 0",
     "unit": "vitest run",
     "coverage": "vitest run --coverage",
@@ -20,9 +20,11 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@cloudflare/workers-types": "^5.20261209.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
+    "@types/qrcode": "^1.5.6",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
@@ -32,5 +34,8 @@
     "typescript-eslint": "8.76.0",
     "vitest": "5.1.2",
     "wrangler": "4.176.0"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
   }
 }

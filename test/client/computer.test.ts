@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { startApp, type App, type Env } from "../../src/client/app";
+import { browserEnv, startApp, type App, type Env } from "../../src/client/app";
 import { BOT, SITE, say } from "../../src/shared/config";
 import { seededRandom } from "../../src/shared/random";
 import { isOver, nextFirst, play, type GameState } from "../../src/shared/rules";
@@ -49,6 +49,7 @@ beforeEach(() => {
       timers.push(t);
       return () => { t.live = false; };
     },
+    online: browserEnv().online,
   };
 });
 
