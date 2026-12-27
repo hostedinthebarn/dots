@@ -117,6 +117,12 @@ export function startApp(
   // An online game: the server holds the moves, this page shows what it is sent and passes on the lines drawn.
   let online: { id: string; link: OnlineLink | null; seat: number; present: Record<number, boolean> } | null = null;
   let closedNotice = say("onlineLost");
+
+  /** The turn line. Against the computer a person's turn reads "Your turn", not "You's turn". */
+  const turnText = (again: boolean): string => {
+    if (mode === "computer" && state.turn !== BOT.computerId) return say(again ? "yourTurnAgain" : "yourTurn");
+    return say(again ? "turnAgain" : "turn", { player: playerLabel(state.turn) });
+  };
   let level: LevelId = BOT.defaultLevel;
   let state = newGame(size);
   // Resume what was saved: a game on this phone first (as before there was a computer), else one against it.
@@ -244,7 +250,7 @@ export function startApp(
       note.textContent = "";
       againBtn.hidden = true;
     } else {
-      status.textContent = say(lastClaim ? "turnAgain" : "turn", { player: playerLabel(state.turn) });
+      status.textContent = turnText(lastClaim);
       status.className = `status p${state.turn}`;
       result.textContent = "";
       result.className = "result";
@@ -285,9 +291,9 @@ export function startApp(
     } else if (computersTurn()) {
       parts.push(say("computerThinking"));
     } else if (outcome.extraTurn) {
-      parts.push(say("turnAgain", { player: playerLabel(state.turn) }));
+      parts.push(turnText(true));
     } else {
-      parts.push(say("turn", { player: playerLabel(state.turn) }));
+      parts.push(turnText(false));
     }
     render();
     announce(parts.join(" "));
@@ -328,7 +334,7 @@ export function startApp(
     cursorShown = false;
     save();
     render();
-    announce(computersTurn() ? say("computerThinking") : say("turn", { player: playerLabel(state.turn) }));
+    announce(computersTurn() ? say("computerThinking") : turnText(false));
     think();
   }
 
@@ -399,7 +405,7 @@ export function startApp(
       showShare(current.id);
       return;
     }
-    status.textContent = say("turn", { player: playerLabel(state.turn) });
+    status.textContent = turnText(false);
     status.className = `status p${state.turn}`;
   }
 

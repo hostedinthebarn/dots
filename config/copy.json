@@ -7,6 +7,8 @@
   "playAgainNote": "{loser} starts the next game.",
   "turn": "{player}'s turn",
   "turnAgain": "{player} plays again",
+  "yourTurn": "Your turn",
+  "yourTurnAgain": "You play again",
   "score": "{player}: {count}",
   "scoreLabel": "Score. {p1} has {c1}. {p2} has {c2}.",
   "boardLabel": "Game board. Use the arrow keys to choose a line, O to switch between across and down lines, Enter to draw it.",
