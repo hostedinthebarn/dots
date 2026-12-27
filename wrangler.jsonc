@@ -1,10 +1,17 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "dots",
-  // Static assets only for now. Online play (a later PR) adds `main` and a Durable Object; nothing else changes here.
+  // The Worker routes online game sockets to a Durable Object and serves the static pages from `public`.
+  "main": "src/server/worker.ts",
   "assets": {
-    "directory": "public"
+    "directory": "public",
+    "binding": "ASSETS"
   },
+  // One Durable Object per online game. SQLite-backed, the only kind on Workers Free.
+  "durable_objects": {
+    "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
   "compatibility_date": "2026-10-01",
   // One public origin: the custom domain, with workers.dev off. Keep it equal to `domain` in config/site.json
   // (test/site-config.test.ts checks). DNS for it is Gary's change.

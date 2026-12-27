@@ -31,5 +31,17 @@
   "computerName": "Computer",
   "computerThinking": "The computer is thinking.",
   "changeGame": "Change game",
-  "confirmChange": "Go back to the start? The current game will be lost."
+  "confirmChange": "Go back to the start? The current game will be lost.",
+  "modeOnline": "Play online with someone",
+  "watching": "You are watching this game.",
+  "waitingPlayer": "Waiting for the other player. Send them the link below.",
+  "youAre": "You are {player}.",
+  "shareHint": "Share this link or let them scan the code. The game stays open for {hours} hours after the last move.",
+  "notYourTurn": "It is not your turn.",
+  "onlineRefused": "That move was not accepted.",
+  "onlineOver": "This game is over.",
+  "onlineExpired": "This game has ended. Start a new one from the menu.",
+  "onlineTakenOver": "This seat was opened in another tab.",
+  "onlineLost": "Connection lost. Reload the page to rejoin.",
+  "qrLabel": "QR code for the game link"
 }

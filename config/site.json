@@ -32,6 +32,11 @@
     "focus": "#0b6bcb"
   },
   "computerStorageKey": "dots.computer.v1",
+  "online": {
+    "path": "/game/",
+    "idHexLength": 32,
+    "maxMessageBytes": 256
+  },
   "bot": {
     "humanId": 1,
     "computerId": 2,
