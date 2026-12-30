@@ -133,7 +133,7 @@ test.describe("against the computer", () => {
     await expect(page.getByTestId("status")).toHaveText(say("computerThinking"));
     await expect(page.locator(".line.p2")).toHaveCount(1, { timeout: 10_000 });
     await expect(page.getByTestId("announce")).toContainText(COPY.computerName!);
-    await expect(page.getByTestId("status")).toHaveText(say("turn", { player: COPY.youName! }));
+    await expect(page.getByTestId("status")).toHaveText(say("yourTurn"));
     await page.reload();
     await expect(page.getByTestId("menu")).toBeHidden();
     await expect(page.locator(".line.p1")).toHaveCount(1);

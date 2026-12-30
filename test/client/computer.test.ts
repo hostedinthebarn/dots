@@ -82,7 +82,7 @@ describe("playing the computer", () => {
     const app = start();
     q("level-easy").click();
     expect(app.mode()).toBe("computer");
-    expect(q("status").textContent).toBe(say("turn", { player: you }));
+    expect(q("status").textContent).toBe(say("yourTurn"));
     app.drawLine(0);
     expect(q("status").textContent).toBe(say("computerThinking"));
     expect(timers.at(-1)!.ms).toBe(BOT.thinkDelayMs);
@@ -92,7 +92,7 @@ describe("playing the computer", () => {
     expect(computerMoves()).toBe(true);
     expect(app.state().moves).toHaveLength(2);
     expect(q("announce").textContent).toContain(computer);
-    expect(q("status").textContent).toBe(say("turn", { player: you }));
+    expect(q("status").textContent).toBe(say("yourTurn"));
   });
 
   it("the computer keeps playing while it closes boxes, and the score names it", () => {
@@ -157,7 +157,7 @@ describe("playing the computer", () => {
     const next = nextFirst(app.state());
     q("play-again").click();
     expect(app.state().turn).toBe(next);
-    expect(q("status").textContent).toBe(next === 2 ? say("computerThinking") : say("turn", { player: you }));
+    expect(q("status").textContent).toBe(next === 2 ? say("computerThinking") : say("yourTurn"));
   });
 
   it("New game restarts at the same level and cancels a move being thought about", () => {
