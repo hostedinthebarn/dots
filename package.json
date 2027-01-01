@@ -37,5 +37,8 @@
   },
   "dependencies": {
     "qrcode": "^1.5.4"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }
