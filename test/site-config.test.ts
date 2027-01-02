@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import site from "../config/site.json";
 import copy from "../config/copy.json";
-import { BOARD_DOTS, COPY, PLAYERS, SITE, say } from "../src/shared/config";
+import { BOARD_DOTS, BOARD_SIZES, COPY, PLAYERS, SITE, say } from "../src/shared/config";
 import { boxCount, lineCount } from "../src/shared/rules";
 
 const root = path.join(import.meta.dirname, "..");
@@ -51,10 +51,12 @@ describe("site values live in config, not in code", () => {
     for (const [what, value] of literals) expect(html.toLowerCase().includes(value.toLowerCase()), `index.html hard-codes the ${what}`).toBe(false);
   });
 
-  it("no code names the board size's derived counts as numbers", () => {
-    const counts = [boxCount(BOARD_DOTS), lineCount(BOARD_DOTS), BOARD_DOTS * BOARD_DOTS].map(String);
+  it("no code names the boxes, lines or dots a board size implies as numbers", () => {
+    // The counts a board size implies (boxes, lines, dots). The size itself is not scanned: 8 and 5 are everywhere in code.
+    const counts = [...new Set(BOARD_SIZES.flatMap((dots) => [boxCount(dots), lineCount(dots), dots * dots]))].map(String);
     for (const file of SCANNED.filter((f) => f.endsWith(".ts"))) {
-      const text = stripComments(fs.readFileSync(path.join(root, file), "utf8"), file);
+      // `toString(16)` is a number base (hex), which happens to equal the small board's box count; it is not a board size.
+      const text = stripComments(fs.readFileSync(path.join(root, file), "utf8"), file).replace(/toString\(\d+\)/g, "toString()");
       for (const n of counts) expect(new RegExp(`(?<![\\w.])${n}(?![\\w.])`).test(text), `${file} has the literal ${n}`).toBe(false);
     }
   });
@@ -76,7 +78,24 @@ describe("config is complete and typed", () => {
     expect(new Set(PLAYERS.map((p) => p.initial)).size).toBe(2);
     expect(new Set(PLAYERS.map((p) => p.colour)).size).toBe(2);
   });
-  it("keeps the box count odd, so a game cannot tie", () => expect(boxCount(BOARD_DOTS) % 2).toBe(1));
+  it("offers at least one board, each a whole number of dots a side of 2 or more, none twice, the default first", () => {
+    expect(BOARD_SIZES.length).toBeGreaterThan(0);
+    for (const dots of BOARD_SIZES) expect(Number.isInteger(dots) && dots >= 2).toBe(true);
+    expect(new Set(BOARD_SIZES).size).toBe(BOARD_SIZES.length);
+    expect(BOARD_DOTS).toBe(BOARD_SIZES[0]);
+  });
+  it("labels every board from copy, with its dots and its boxes", () => {
+    for (const dots of BOARD_SIZES) {
+      const label = say("sizeOption", { dots, boxes: boxCount(dots) });
+      expect(label).not.toMatch(/[{}]/);
+      expect(label).toContain(String(boxCount(dots)));
+    }
+  });
+  it("lets a game tie on a board with an even box count, so the tie wording exists and has no winner in it", () => {
+    expect(BOARD_SIZES.some((dots) => boxCount(dots) % 2 === 0)).toBe(true);
+    for (const key of ["tie", "gameOverTie"] as const) expect(say(key, { won: 8 })).not.toMatch(/win/i);
+    expect(say("playAgainNoteTie", { player: "Ann" })).toContain("Ann");
+  });
   it("has a cleanup interval for the online game (a later step) as a positive number", () => expect(SITE.cleanupHours).toBeGreaterThan(0));
   it("says copy with placeholders filled, and leaves an unknown placeholder visible", () => {
     expect(say("turn", { player: "Ann" })).toBe("Ann's turn");

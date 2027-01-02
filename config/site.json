@@ -1,7 +1,7 @@
 {
   "name": "Dots and Boxes",
   "domain": "dots.hostedinthebarn.com",
-  "boardDots": 8,
+  "boardSizes": [8, 5],
   "cleanupHours": 24,
   "storageKey": "dots.game.v1",
   "footer": {
@@ -35,6 +35,8 @@
   "online": {
     "path": "/game/",
     "idHexLength": 32,
+    "sizeParam": "size",
+    "tokenBytes": 16,
     "maxMessageBytes": 256
   },
   "bot": {

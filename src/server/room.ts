@@ -17,6 +17,8 @@ export interface StoredRoom {
 /** One open connection. `seat` is 0 for a spectator. The host persists it with the socket. */
 export interface Conn {
   readonly id: string;
+  /** The board size this connection asked for. Only used when its hello creates the game. */
+  readonly wantSize?: number;
   seat: number;
   send(text: string): void;
   close(code: number, reason: string): void;
@@ -47,11 +49,16 @@ export type ServerMessage =
 const send = (conn: Conn, msg: ServerMessage): void => conn.send(JSON.stringify(msg));
 
 export class Room {
-  constructor(private readonly host: RoomHost, private readonly size: number, private readonly expiryMs: number) {}
+  /** `size` is the default board; `sizes` the ones a new game may ask for. An existing game always keeps the size it was created with. */
+  constructor(
+    private readonly host: RoomHost, private readonly size: number, private readonly expiryMs: number,
+    private readonly sizes: readonly number[] = [size],
+  ) {}
 
   /** A connection says who it is. A token takes its seat back; with no token, the next free seat is taken. */
   async hello(conn: Conn, token: unknown): Promise<void> {
-    const room: StoredRoom = (await this.host.load()) ?? { size: this.size, first: 1, moves: [], tokens: {} };
+    const wanted = conn.wantSize !== undefined && this.sizes.includes(conn.wantSize) ? conn.wantSize : this.size;
+    const room: StoredRoom = (await this.loadRoom()) ?? { size: wanted, first: 1, moves: [], tokens: {} };
     const presented = typeof token === "string" && token.length > 0;
     let seat = 0;
     let issued: string | null = null;
@@ -86,7 +93,7 @@ export class Room {
   /** A seated connection draws a line. Anything the rules refuse is answered to that connection only. */
   async move(conn: Conn, line: unknown): Promise<void> {
     if (conn.seat !== 1 && conn.seat !== 2) return this.refuse(conn, "not-seated");
-    const room = await this.host.load();
+    const room = await this.loadRoom();
     if (!room) return this.refuse(conn, "no-game");
     const state = replay(room.size, room.first, room.moves);
     if (!state) return this.refuse(conn, "corrupt");
@@ -103,7 +110,7 @@ export class Room {
 
   /** A connection went away. Its seat stays reserved by its token; the others learn it is gone. */
   async leave(conn: Conn): Promise<void> {
-    const room = await this.host.load();
+    const room = await this.loadRoom();
     if (room) await this.broadcast(room, conn.id);
   }
 
@@ -111,6 +118,13 @@ export class Room {
   async expire(): Promise<void> {
     for (const conn of this.host.conns()) conn.close(CLOSE_EXPIRED, "game expired");
     await this.host.erase();
+  }
+
+  /** The stored game. One stored with no board size predates the second board, so it was played on the default. */
+  private async loadRoom(): Promise<StoredRoom | null> {
+    const room = await this.host.load();
+    if (room && typeof room.size !== "number") room.size = this.size;
+    return room;
   }
 
   private refuse(conn: Conn, reason: RefusalReason): void {

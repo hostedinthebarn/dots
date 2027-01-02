@@ -113,7 +113,7 @@ describe("playing the computer", () => {
     const app = start();
     q("level-hard").click();
     app.drawLine(0);
-    expect(JSON.parse(storage.getItem(SITE.computerStorageKey)!)).toEqual({ first: 1, moves: [0], level: "hard" });
+    expect(JSON.parse(storage.getItem(SITE.computerStorageKey)!)).toEqual({ size: SIZE, first: 1, moves: [0], level: "hard" });
     expect(storage.getItem(SITE.storageKey)).toBeNull();
     timers.forEach((t) => (t.live = false)); // the old page is gone
     const again = start();

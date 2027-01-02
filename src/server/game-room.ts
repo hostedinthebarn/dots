@@ -2,7 +2,8 @@
 // so an idle game costs nothing), keeps the room in its own storage, and runs the 24-hour alarm that ends the game.
 // No logic lives here, so it is excluded from the unit coverage gate and tested end to end (e2e/online.spec.ts).
 import { DurableObject } from "cloudflare:workers";
-import { BOARD_DOTS, SITE } from "../shared/config";
+import { BOARD_DOTS, BOARD_SIZES, SITE } from "../shared/config";
+import { requestedSize } from "./size";
 import { Room, type Conn, type RoomHost, type StoredRoom } from "./room";
 
 const ROOM_KEY = "room";
@@ -12,12 +13,17 @@ const EXPIRY_MS = SITE.cleanupHours * 60 * 60 * 1000;
 interface Attachment {
   id: string;
   seat: number;
+  /** The board size asked for when the socket was opened (only a game's creator sends one). Absent on sockets opened before sizes existed. */
+  wantSize?: number;
 }
 
 class SocketConn implements Conn {
   constructor(private readonly ws: WebSocket, private readonly att: Attachment) {}
   get id(): string {
     return this.att.id;
+  }
+  get wantSize(): number | undefined {
+    return this.att.wantSize;
   }
   get seat(): number {
     return this.att.seat;
@@ -54,9 +60,9 @@ export class GameRoom extends DurableObject {
       },
       conns: () => this.ctx.getWebSockets().map((ws) => new SocketConn(ws, ws.deserializeAttachment() as Attachment)),
       now: () => Date.now(),
-      newToken: () => hex(crypto.getRandomValues(new Uint8Array(16))),
+      newToken: () => hex(crypto.getRandomValues(new Uint8Array(SITE.online.tokenBytes))),
     };
-    this.room = new Room(host, BOARD_DOTS, EXPIRY_MS);
+    this.room = new Room(host, BOARD_DOTS, EXPIRY_MS, BOARD_SIZES);
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -65,6 +71,9 @@ export class GameRoom extends DurableObject {
     const client = pair[0];
     const server = pair[1];
     const att: Attachment = { id: crypto.randomUUID(), seat: 0 };
+    // The Worker has already refused an unknown size; a size of null means this socket is not creating the game.
+    const wanted = requestedSize(new URL(request.url));
+    if (wanted.ok && wanted.size !== null) att.wantSize = wanted.size;
     server.serializeAttachment(att);
     this.ctx.acceptWebSocket(server);
     return new Response(null, { status: 101, webSocket: client });
