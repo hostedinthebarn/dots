@@ -16,7 +16,7 @@ let app: App;
 let handlers: OnlineHandlers;
 let sent: number[];
 let linkClosed: boolean;
-let opened: Array<{ id: string; token: string | null }>;
+let opened: Array<{ id: string; token: string | null; size: number | null }>;
 let pageGame: string | null;
 let pageSets: Array<string | null>;
 
@@ -54,8 +54,8 @@ beforeEach(() => {
     now: () => 0,
     later: () => () => undefined,
     online: {
-      open: (id, token, h) => {
-        opened.push({ id, token });
+      open: (id, token, h, size) => {
+        opened.push({ id, token, size });
         handlers = h;
         const link: OnlineLink = {
           move: (line) => void sent.push(line),
@@ -78,7 +78,7 @@ describe("joining an online game", () => {
     q("mode-online").click();
     expect(app.mode()).toBe("online");
     expect(pageSets).toEqual([GAME]);
-    expect(opened).toEqual([{ id: GAME, token: null }]);
+    expect(opened).toEqual([{ id: GAME, token: null, size: SIZE }]);
     expect(live()).toBe(say("waitingPlayer"));
   });
 
@@ -87,7 +87,7 @@ describe("joining an online game", () => {
     pageGame = GAME;
     app = start();
     expect(app.mode()).toBe("online");
-    expect(opened).toEqual([{ id: GAME, token: TOKEN }]);
+    expect(opened).toEqual([{ id: GAME, token: TOKEN, size: null }]);
   });
 
   it("keeps the seat token the server gives, so a reload takes the same seat back", () => {
@@ -326,8 +326,12 @@ describe("the browser's online functions", () => {
         state: (m) => got.push(["state", m.seat]),
         refused: (r) => got.push(["refused", r]),
         closed: (c) => got.push(["closed", c]),
-      });
+      }, null);
       expect(urls).toEqual([`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${SITE.online.path}${GAME}`]);
+      // A game being created carries its board size in the address; a joiner's address has none.
+      browserEnv().online.open(GAME, null, { seat: () => undefined, state: () => undefined, refused: () => undefined, closed: () => undefined }, 5);
+      expect(new URL(urls[1]!).searchParams.get(SITE.online.sizeParam)).toBe("5");
+      expect(new URL(urls[0]!).searchParams.has(SITE.online.sizeParam)).toBe(false);
       const socket = sockets[0]!;
       for (const fn of socket.listeners.open ?? []) fn({});
       link.move(3);

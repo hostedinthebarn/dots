@@ -150,12 +150,17 @@ export function play(state: GameState, line: number): PlayResult {
   return { ok: true, state: next, claimed, extraTurn };
 }
 
-/** The winner once the game is over; 0 while it is running, or on a tie (impossible on an even number of dots). */
+/** The winner once the game is over; 0 while it is running, or on a tie (see `isTie`). */
 export function winner(state: GameState): number {
   if (!isOver(state)) return 0;
   const [a, b] = state.scores;
   if (a === b) return 0;
   return a > b ? 1 : 2;
+}
+
+/** A finished game with the same score on both sides. Possible only when the box count is even (5 dots a side: 16 boxes). */
+export function isTie(state: GameState): boolean {
+  return isOver(state) && state.scores[0] === state.scores[1];
 }
 
 /** Who starts a rematch: the loser. After a tie, the player who did not start last time. */

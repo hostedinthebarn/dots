@@ -78,6 +78,7 @@ describe("the same-phone game", () => {
     expect(q("result").textContent).toBe(say("tie", { won: 2 }));
     expect(q("announce").textContent).toContain(say("gameOverTie", { won: 2 }));
     expect(q("play-again").hidden).toBe(false);
+    expect(q("note").textContent).toBe(say("playAgainNoteTie", { player: PLAYERS[1]!.label }));
     app.drawLine(0); // no moves after the end
     expect(app.state().moves).toHaveLength(12);
     q("play-again").click(); // after a tie the player who didn't start goes first

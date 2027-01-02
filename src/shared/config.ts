@@ -19,7 +19,13 @@ export interface LevelConfig {
 
 export const SITE = site;
 export const COPY: Record<keyof typeof copy, string> = copy;
-export const BOARD_DOTS: number = site.boardDots;
+/** Dots a side for each board on offer. The first is the default (and what a game with no recorded size was played on). */
+export const BOARD_SIZES: readonly number[] = site.boardSizes;
+export const BOARD_DOTS: number = BOARD_SIZES[0]!;
+
+export function isBoardSize(value: unknown): value is number {
+  return typeof value === "number" && BOARD_SIZES.includes(value);
+}
 export const PLAYERS: readonly PlayerConfig[] = site.players;
 export const BOT = site.bot as typeof site.bot & { levels: readonly LevelConfig[]; defaultLevel: LevelId };
 

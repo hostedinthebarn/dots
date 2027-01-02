@@ -1,6 +1,6 @@
 # dots
 
-Dots and Boxes: a free demo game by Hosted in the Barn. 8 by 8 dots (49 boxes, so no ties). The same Worker will serve three ways to play: on one phone, against the computer, and online by shared link.
+Dots and Boxes: a free demo game by Hosted in the Barn. Two boards: 8 by 8 dots (49 boxes, so no ties) and 5 by 5 dots (16 boxes, so a game can tie 8 to 8). The boards on offer are `boardSizes` in `config/site.json`, the first is the default. The same Worker will serve three ways to play: on one phone, against the computer, and online by shared link.
 
 **Built so far (steps 3a and 3b):** the rules module, same-phone play, and play against the computer (easy, medium, hard; `src/shared/bot.ts`, levels and limits in `config/site.json`). Online play follows as a separate PR.
 
@@ -14,7 +14,7 @@ Dots and Boxes: a free demo game by Hosted in the Barn. 8 by 8 dots (49 boxes, s
 
 ## Layout
 
-- `config/site.json`: every site value (domain, board size, footer text and link, cleanup hours, player names and colours, theme). `config/copy.json`: the words on the page.
+- `config/site.json`: every site value (domain, board sizes, footer text and link, cleanup hours, player names and colours, theme). `config/copy.json`: the words on the page.
 - `src/shared/rules.ts`: the pure rules (board, legal moves, box completion, extra turn, game end, chain counting). No DOM, no I/O. The bot and the online game room will import it too.
 - `src/client/`: the page (SVG board, taps, keyboard play, saved game).
 - `scripts/build.mjs`: builds `public/` from `src/` and `config/`.

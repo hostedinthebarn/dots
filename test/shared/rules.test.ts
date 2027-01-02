@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { BOARD_DOTS } from "../../src/shared/config";
+import { BOARD_DOTS, BOARD_SIZES } from "../../src/shared/config";
+import { TIE_MOVES, TIE_SIZE } from "../tie-game";
 import {
   boxCount, boxLines, boxSides, countLongChains, describeLine, findChains, isLegal, isOver, legalMoves, lineBoxes,
-  lineCount, lineIndex, longChainRuleFavours, newGame, nextFirst, play, replay, winner,
+  isTie, lineCount, lineIndex, longChainRuleFavours, newGame, nextFirst, play, replay, winner,
   type GameState,
 } from "../../src/shared/rules";
 
@@ -264,5 +265,61 @@ describe("long chain rule", () => {
   it("follows whoever moved first", () => {
     expect(longChainRuleFavours(BOARD_DOTS, 2, 2)).toBe(2);
     expect(longChainRuleFavours(BOARD_DOTS, 1, 2)).toBe(1);
+  });
+});
+
+describe("every configured board", () => {
+  it("lists the default board first", () => expect(BOARD_SIZES[0]).toBe(BOARD_DOTS));
+
+  it("has a full game that ends with every box claimed and the scores adding up", () => {
+    for (const size of BOARD_SIZES) {
+      let s = newGame(size);
+      for (let line = 0; line < lineCount(size); line++) {
+        const r = play(s, line);
+        if (!r.ok) throw new Error("illegal");
+        s = r.state;
+      }
+      expect(isOver(s), `${size} dots`).toBe(true);
+      expect(s.boxes.every((owner) => owner !== 0)).toBe(true);
+      expect(s.scores[0] + s.scores[1]).toBe(boxCount(size));
+    }
+  });
+
+  it("can tie exactly when the box count is even", () => {
+    for (const size of BOARD_SIZES) expect(boxCount(size) % 2 === 0, `${size} dots`).toBe(size % 2 === 1);
+  });
+});
+
+describe("a tie on the small board", () => {
+  const tied = (): GameState => {
+    const s = replay(TIE_SIZE, 1, TIE_MOVES);
+    if (!s) throw new Error("the recorded tie no longer replays");
+    return s;
+  };
+
+  it("is 16 boxes and 40 lines, so a game can finish 8 to 8", () => {
+    expect(boxCount(TIE_SIZE)).toBe(16);
+    expect(lineCount(TIE_SIZE)).toBe(40);
+    expect(TIE_MOVES).toHaveLength(lineCount(TIE_SIZE));
+  });
+
+  it("ends 8 to 8 with no winner", () => {
+    const s = tied();
+    expect(isOver(s)).toBe(true);
+    expect(s.scores).toEqual([8, 8]);
+    expect(isTie(s)).toBe(true);
+    expect(winner(s)).toBe(0);
+  });
+
+  it("makes the other player start the next game, whoever started this one", () => {
+    expect(nextFirst(tied())).toBe(2);
+    const second = replay(TIE_SIZE, 2, TIE_MOVES);
+    expect(second && isTie(second) ? nextFirst(second) : null).toBe(1);
+  });
+
+  it("is not a tie while running, or when someone won", () => {
+    expect(isTie(newGame(TIE_SIZE))).toBe(false);
+    const odd = replay(BOARD_DOTS, 1, Array.from({ length: lineCount(BOARD_DOTS) }, (_, i) => i));
+    expect(odd && isTie(odd)).toBe(false);
   });
 });

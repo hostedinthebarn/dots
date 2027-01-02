@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { captures, chooseMove, safeLines, type BotOptions, type LevelId } from "../../src/shared/bot";
-import { BOARD_DOTS, BOT } from "../../src/shared/config";
+import { BOARD_DOTS, BOARD_SIZES, BOT } from "../../src/shared/config";
 import { seededRandom } from "../../src/shared/random";
-import { boxLines, isLegal, isOver, newGame, play, replay, winner, type GameState } from "../../src/shared/rules";
+import { boxLines, isLegal, isOver, isTie, newGame, play, replay, winner, type GameState } from "../../src/shared/rules";
+import { TIE_MOVES, TIE_SIZE } from "../tie-game";
 
 /** A clock that moves one tick per look, so "a time limit" is a fixed amount of work and every run is the same. */
 function ticker(): () => number {
@@ -205,4 +206,39 @@ describe("the levels really differ (seeded games, seats alternate)", () => {
     expect(mediumVsEasy.a / 16).toBeGreaterThan(0.8);
     expect(hardVsMedium.a / 24).toBeGreaterThan(0.55);
   }, 300_000);
+});
+
+describe("every configured board, and a draw", () => {
+  it("every level plays legal lines through a whole game on each board, as either seat", () => {
+    for (const level of ["easy", "medium", "hard"] as LevelId[]) {
+      for (const size of BOARD_SIZES) {
+        for (const first of [1, 2]) {
+          let s = newGame(size, first);
+          const o = options(first + 20, { timeLimitMs: 400 });
+          while (!isOver(s)) {
+            const r = play(s, chooseMove(level, s, o));
+            expect(r.ok, `${level} ${size} dots`).toBe(true);
+            if (r.ok) s = r.state;
+          }
+          expect(s.scores[0] + s.scores[1]).toBe(s.boxes.length);
+        }
+      }
+    }
+  }, 90_000);
+
+  it("plays the last line of a drawn game at every level, and the game ends 8 to 8", () => {
+    const before = replay(TIE_SIZE, 1, TIE_MOVES.slice(0, -1))!;
+    for (const level of ["easy", "medium", "hard"] as LevelId[]) {
+      const line = chooseMove(level, before, options(1));
+      expect(line).toBe(TIE_MOVES[TIE_MOVES.length - 1]);
+      const r = play(before, line);
+      expect(r.ok && isTie(r.state)).toBe(true);
+    }
+  });
+
+  it("finishes some games between two computers level, on the small board, and calls them neither a win nor a loss", () => {
+    const { ties, a, b } = tournament("hard", "hard", TIE_SIZE, 30, 400);
+    expect(ties + a + b).toBe(30);
+    expect(ties).toBeGreaterThan(0);
+  }, 120_000);
 });

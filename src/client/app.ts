@@ -4,7 +4,7 @@ import { chooseMove, type LevelId } from "../shared/bot";
 import { BOT, PLAYERS, SITE, say } from "../shared/config";
 import type { Random } from "../shared/random";
 import {
-  describeLine, isLegal, isOver, newGame, nextFirst, play, replay, winner, type GameState,
+  boxCount, describeLine, isLegal, isOver, isTie, newGame, nextFirst, play, replay, winner, type GameState,
 } from "../shared/rules";
 import { boxOrigin, DOT_RADIUS, GAP, MARGIN, moveCursor, nearestLine, segment, startCursor, viewSize, type Key } from "./geometry";
 import { openOnline, type OnlineHandlers, type OnlineLink, type SocketLike } from "./online";
@@ -28,12 +28,12 @@ function html<K extends keyof HTMLElementTagNameMap>(name: K, attrs: Record<stri
   return el;
 }
 
-/** Spoken and written result lines. A tie can't happen on the real board (odd box count) but can on smaller ones. */
+/** Spoken and written result lines. A tie is possible on a board with an even box count. */
 function resultText(state: GameState, spoken: boolean): string {
   const w = winner(state);
   const won = Math.max(...state.scores);
   const lost = Math.min(...state.scores);
-  if (w === 0) return say(spoken ? "gameOverTie" : "tie", { won });
+  if (isTie(state)) return say(spoken ? "gameOverTie" : "tie", { won });
   return say(spoken ? "gameOver" : "winner", { player: playerLabel(w), won, lost });
 }
 
@@ -51,7 +51,8 @@ export function lineName(size: number, line: number): string {
 
 /** The online game's links to the outside: the socket, new ids, the page's address and the QR code. */
 export interface OnlineEnv {
-  open(gameId: string, token: string | null, handlers: OnlineHandlers): OnlineLink;
+  /** `size` is the board to create the game with; null when joining a game that already exists. */
+  open(gameId: string, token: string | null, handlers: OnlineHandlers, size: number | null): OnlineLink;
   newGameId(): string;
   /** The game this page was opened for, from its address, or null. */
   gameIdFromPage(): string | null;
@@ -80,8 +81,9 @@ export const browserEnv = (): Env => ({
     return () => clearTimeout(id);
   },
   online: {
-    open: (gameId, token, handlers) => {
+    open: (gameId, token, handlers, size) => {
       const url = new URL(`${SITE.online.path}${gameId}`, location.href);
+      if (size !== null) url.searchParams.set(SITE.online.sizeParam, String(size));
       url.protocol = url.protocol.replace(/^http/, "ws");
       return openOnline(url.toString(), token, handlers, (u) => new WebSocket(u) as SocketLike);
     },
@@ -109,10 +111,14 @@ export interface App {
 }
 
 export function startApp(
-  root: HTMLElement, storage: Storage, size: number,
+  root: HTMLElement, storage: Storage, boards: number | readonly number[],
   confirmFn: (message: string) => boolean = (m) => window.confirm(m), env: Env = browserEnv(),
 ): App {
   const levelIds = BOT.levels.map((l) => l.id);
+  // The boards on offer, first one the default. A single number is a one-board page (the tests use small boards).
+  const sizes: readonly number[] = typeof boards === "number" ? [boards] : boards;
+  let size = sizes[0]!;
+  let chosenSize = size;
   let mode: "menu" | "phone" | "computer" | "online" = "menu";
   // An online game: the server holds the moves, this page shows what it is sent and passes on the lines drawn.
   let online: { id: string; link: OnlineLink | null; seat: number; present: Record<number, boolean> } | null = null;
@@ -125,14 +131,17 @@ export function startApp(
   };
   let level: LevelId = BOT.defaultLevel;
   let state = newGame(size);
-  // Resume what was saved: a game on this phone first (as before there was a computer), else one against it.
-  const savedPhone = loadGame(storage, SITE.storageKey, size);
-  const savedComputer = loadComputerGame(storage, SITE.computerStorageKey, size, levelIds);
+  // Resume what was saved: a game on this device first (as before there was a computer), else one against it.
+  // A saved game keeps the board it was played on; one saved before there were two boards was on the default.
+  const savedPhone = loadGame(storage, SITE.storageKey, sizes, size);
+  const savedComputer = loadComputerGame(storage, SITE.computerStorageKey, sizes, size, levelIds);
   if (savedPhone && savedPhone.moves.length > 0) {
     state = savedPhone;
+    size = state.size;
     mode = "phone";
   } else if (savedComputer && savedComputer.state.moves.length > 0) {
     state = savedComputer.state;
+    size = state.size;
     level = savedComputer.level as LevelId;
     mode = "computer";
   }
@@ -155,14 +164,32 @@ export function startApp(
   phoneBtn.addEventListener("click", () => begin("phone", level));
   const onlineBtn = html("button", { type: "button", class: "button", "data-testid": "mode-online" }, say("modeOnline"));
   onlineBtn.addEventListener("click", () => beginOnline());
-  menu.append(levelBox, phoneBtn, onlineBtn);
+  const sizeBox = html("fieldset", { class: "sizes", "data-testid": "sizes" });
+  sizeBox.append(html("legend", {}, say("chooseSize")));
+  for (const dots of sizes) {
+    const label = html("label", { class: "size-option" });
+    const input = html("input", { type: "radio", name: "board-size", value: String(dots), "data-testid": `size-${dots}` });
+    input.checked = dots === chosenSize;
+    input.addEventListener("change", () => {
+      chosenSize = dots;
+    });
+    label.append(input, html("span", {}, say("sizeOption", { dots, boxes: boxCount(dots) })));
+    sizeBox.append(label);
+  }
+  sizeBox.hidden = sizes.length < 2;
+  menu.append(sizeBox, levelBox, phoneBtn, onlineBtn);
   const game = html("div", { class: "game", "data-testid": "game" });
   const status = html("p", { class: "status", "data-testid": "status" });
   const scores = html("div", { class: "scores", role: "group" });
   const board = svgEl("svg", {
-    class: "board", viewBox: `0 0 ${viewSize(size)} ${viewSize(size)}`, role: "application",
+    class: "board", role: "application",
     tabindex: 0, "aria-label": say("boardLabel"), "data-testid": "board",
   });
+  const sizeBoard = (): void => {
+    board.setAttribute("viewBox", `0 0 ${viewSize(size)} ${viewSize(size)}`);
+    cursor = startCursor(size);
+  };
+  sizeBoard();
   const result = html("p", { class: "result", "data-testid": "result" });
   const note = html("p", { class: "note", "data-testid": "note" });
   const actions = html("div", { class: "actions" });
@@ -230,6 +257,9 @@ export function startApp(
     board.replaceChildren(frag);
   }
 
+  /** The result line takes the winner's colour; a tie belongs to neither player. */
+  const resultClass = (): string => (isTie(state) ? "result tie" : `result p${winner(state)}`);
+
   function renderStatus(): void {
     if (mode === "online") {
       renderOnlineStatus();
@@ -239,9 +269,12 @@ export function startApp(
     if (over) {
       status.textContent = "";
       result.textContent = resultText(state, false);
-      result.className = `result p${winner(state)}`;
+      result.className = resultClass();
       againBtn.hidden = false;
-      note.textContent = say("playAgainNote", { loser: playerLabel(nextFirst(state)) });
+      // After a tie there is no loser, so the players swap who starts.
+      note.textContent = isTie(state)
+        ? say("playAgainNoteTie", { player: playerLabel(nextFirst(state)) })
+        : say("playAgainNote", { loser: playerLabel(nextFirst(state)) });
     } else if (computersTurn()) {
       status.textContent = say("computerThinking");
       status.className = `status p${state.turn}`;
@@ -329,8 +362,8 @@ export function startApp(
 
   function restart(first: number): void {
     state = newGame(size, first);
+    sizeBoard();
     lastClaim = false;
-    cursor = startCursor(size);
     cursorShown = false;
     save();
     render();
@@ -384,7 +417,7 @@ export function startApp(
     if (isOver(state)) {
       status.textContent = "";
       result.textContent = resultText(state, false);
-      result.className = `result p${winner(state)}`;
+      result.className = resultClass();
       return;
     }
     if (current.link === null) {
@@ -418,12 +451,17 @@ export function startApp(
       },
       state(msg) {
         if (!mine()) return;
-        const next = replay(msg.size, msg.first, msg.moves);
+        // The game keeps the board it was created with, whatever this page was showing before the first message.
+        const next = sizes.includes(msg.size) ? replay(msg.size, msg.first, msg.moves) : null;
         if (next === null) {
           announce(say("onlineRefused"));
           return;
         }
         state = next;
+        if (size !== state.size) {
+          size = state.size;
+          sizeBoard();
+        }
         online!.seat = msg.seat;
         online!.present = msg.present;
         lastClaim = false;
@@ -444,14 +482,17 @@ export function startApp(
     };
   }
 
-  function joinOnline(gameId: string): void {
+  /** `createSize` is the board for a game this page is creating; null when joining one that exists (it sends its own). */
+  function joinOnline(gameId: string, createSize: number | null): void {
     cancelThinking?.();
     cancelThinking = null;
     mode = "online";
+    size = createSize ?? sizes[0]!;
     state = newGame(size);
+    sizeBoard();
     closedNotice = say("onlineLost");
     online = { id: gameId, link: null, seat: 0, present: {} };
-    online.link = env.online.open(gameId, storage.getItem(seatKey(gameId)), onlineHandlers(gameId));
+    online.link = env.online.open(gameId, storage.getItem(seatKey(gameId)), onlineHandlers(gameId), createSize);
     show();
     announce(say("waitingPlayer"));
   }
@@ -460,7 +501,7 @@ export function startApp(
   function beginOnline(): void {
     const gameId = env.online.newGameId();
     env.online.setGameIdInPage(gameId);
-    joinOnline(gameId);
+    joinOnline(gameId, chosenSize);
   }
 
   function leaveOnline(): void {
@@ -476,6 +517,7 @@ export function startApp(
   function begin(next: "phone" | "computer", chosen: LevelId): void {
     mode = next;
     level = chosen;
+    size = chosenSize;
     clearGame(storage, next === "computer" ? SITE.storageKey : SITE.computerStorageKey);
     show();
     restart(1);
@@ -532,6 +574,6 @@ export function startApp(
   think();
   // A game in the address bar takes the page to that game, whatever was saved on this phone.
   const pageGame = env.online.gameIdFromPage();
-  if (pageGame !== null) joinOnline(pageGame);
+  if (pageGame !== null) joinOnline(pageGame, null);
   return { drawLine, state: () => state, mode: () => mode, seat: () => online?.seat ?? 0 };
 }

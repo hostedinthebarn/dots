@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { isOver, replay } from "../../src/shared/rules";
+import { TIE_MOVES, TIE_SIZE } from "../tie-game";
 import { CLOSE_EXPIRED, CLOSE_TAKEN_OVER, Room, type Conn, type RoomHost, type ServerMessage, type StoredRoom } from "../../src/server/room";
 
 class FakeConn implements Conn {
@@ -6,7 +8,7 @@ class FakeConn implements Conn {
   open = true;
   sent: ServerMessage[] = [];
   closed: [number, string] | null = null;
-  constructor(readonly id: string) {}
+  constructor(readonly id: string, readonly wantSize?: number) {}
   send(text: string): void {
     this.sent.push(JSON.parse(text) as ServerMessage);
   }
@@ -47,8 +49,8 @@ function fakeHost() {
     seed: (room: StoredRoom) => {
       stored = structuredClone(room);
     },
-    connect: (id: string) => {
-      const conn = new FakeConn(id);
+    connect: (id: string, wantSize?: number) => {
+      const conn = new FakeConn(id, wantSize);
       conns.push(conn);
       return conn;
     },
@@ -293,5 +295,104 @@ describe("leaving and expiry", () => {
     expect(a.closed).toEqual([CLOSE_EXPIRED, "game expired"]);
     expect(b.closed).toEqual([CLOSE_EXPIRED, "game expired"]);
     expect(f.stored()).toBeNull();
+  });
+});
+
+describe("board size", () => {
+  const SIZES = [8, 5];
+  const small = 5;
+
+  it("creates a game with the size its first connection asked for, and stores it", async () => {
+    const f = fakeHost();
+    const room = new Room(f.host, 8, TTL, SIZES);
+    await room.hello(f.connect("a", small), undefined);
+    expect(f.stored()?.size).toBe(small);
+  });
+
+  it("creates a game on the default board when no size was asked for, or one that is not offered", async () => {
+    for (const wanted of [undefined, 7, 0, 5.5, 64]) {
+      const f = fakeHost();
+      const room = new Room(f.host, 8, TTL, SIZES);
+      await room.hello(f.connect("a", wanted), undefined);
+      expect(f.stored()?.size, String(wanted)).toBe(8);
+    }
+  });
+
+  it("sends the game's size to both seats, to a spectator and to a rejoining seat, whatever they ask for", async () => {
+    const f = fakeHost();
+    const room = new Room(f.host, 8, TTL, SIZES);
+    const a = f.connect("a", small);
+    await room.hello(a, undefined);
+    const b = f.connect("b");
+    await room.hello(b, undefined);
+    const watcher = f.connect("w", 8); // asking for another board does not change the one that exists
+    await room.hello(watcher, undefined);
+    a.open = false;
+    await room.leave(a);
+    const back = f.connect("a2", 8);
+    await room.hello(back, "token-1");
+    expect(back.seat).toBe(1);
+    for (const conn of [b, watcher, back]) expect(conn.last(), conn.id).toMatchObject({ type: "state", size: small });
+    expect(f.stored()?.size).toBe(small);
+  });
+
+  it("plays a small game under its own size, and refuses a line that only exists on the big board", async () => {
+    const f = fakeHost();
+    const room = new Room(f.host, 8, TTL, SIZES);
+    const a = f.connect("a", small);
+    await room.hello(a, undefined);
+    await room.hello(f.connect("b"), undefined);
+    await room.move(a, 40); // the small board has lines 0 to 39
+    expect(a.last()).toEqual({ type: "error", reason: "range" });
+    await room.move(a, 39);
+    expect(f.stored()?.moves).toEqual([39]);
+  });
+
+  it("finishes a small game as a tie, and tells both seats and a spectator the same record", async () => {
+    const f = fakeHost();
+    const room = new Room(f.host, 8, TTL, SIZES);
+    const seats = [f.connect("a", TIE_SIZE), f.connect("b")];
+    for (const conn of seats) await room.hello(conn, undefined);
+    const watcher = f.connect("w");
+    await room.hello(watcher, undefined);
+    for (const line of TIE_MOVES) {
+      const state = replay(TIE_SIZE, 1, f.stored()!.moves)!;
+      await room.move(seats[state.turn - 1]!, line);
+    }
+    const final = replay(TIE_SIZE, 1, f.stored()!.moves)!;
+    expect(final.scores).toEqual([8, 8]);
+    expect(isOver(final)).toBe(true);
+    for (const conn of [...seats, watcher]) expect(conn.last(), conn.id).toMatchObject({ type: "state", size: TIE_SIZE, moves: [...TIE_MOVES] });
+    await room.move(seats[0]!, 0);
+    expect(seats[0]!.last()).toEqual({ type: "error", reason: "over" });
+  });
+
+  describe("a game already in progress on the big board, stored before the small board existed", () => {
+    const stored = (): StoredRoom => ({ size: 8, first: 1, moves: [0, 1, 2], tokens: { 1: "old-1", 2: "old-2" } });
+
+    it("keeps its size and its moves for a rejoining seat, a spectator and a move", async () => {
+      const f = fakeHost();
+      f.seed(stored());
+      const room = new Room(f.host, 8, TTL, SIZES);
+      const one = f.connect("one");
+      await room.hello(one, "old-1");
+      expect(one.seat).toBe(1);
+      expect(one.last()).toEqual({ type: "state", seat: 1, size: 8, first: 1, moves: [0, 1, 2], present: { 1: true, 2: false } });
+      const two = f.connect("two", small); // a new page asking for the small board is still on the existing game
+      await room.hello(two, "old-2");
+      expect(two.last()).toMatchObject({ size: 8, moves: [0, 1, 2] });
+      await room.move(two, 3);
+      expect(f.stored()).toEqual({ ...stored(), moves: [0, 1, 2, 3] });
+    });
+
+    it("is read as the default board when its record has no size at all", async () => {
+      const f = fakeHost();
+      const old = { first: 1, moves: [0], tokens: { 1: "old-1" } } as unknown as StoredRoom;
+      f.seed(old);
+      const room = new Room(f.host, 8, TTL, SIZES);
+      const one = f.connect("one", small);
+      await room.hello(one, "old-1");
+      expect(one.last()).toMatchObject({ type: "state", size: 8, moves: [0] });
+    });
   });
 });
